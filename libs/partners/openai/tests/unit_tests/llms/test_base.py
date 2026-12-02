@@ -1,3 +1,5 @@
+from unittest.mock import AsyncMock
+
 import pytest
 from langchain_core.outputs import GenerationChunk
 
@@ -116,6 +118,35 @@ def test_generate_streaming_multiple_prompts_error() -> None:
         ValueError, match="Cannot stream results with multiple prompts\\."
     ):
         llm._generate(["foo", "bar"])
+
+
+def _llm_with_async_response(response: dict) -> OpenAI:
+    llm = OpenAI()
+    llm.async_client = AsyncMock()
+    llm.async_client.create.return_value = response
+    return llm
+
+
+async def test_agenerate_returns_system_fingerprint() -> None:
+    llm = _llm_with_async_response(
+        {
+            "choices": [{"text": "hi", "finish_reason": "stop", "logprobs": None}],
+            "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+            "system_fingerprint": "fp_test",
+        }
+    )
+
+    result = await llm.agenerate(["hello"])
+
+    assert result.llm_output is not None
+    assert result.llm_output["system_fingerprint"] == "fp_test"
+
+
+async def test_agenerate_raises_error_response() -> None:
+    llm = _llm_with_async_response({"error": "model overloaded", "choices": None})
+
+    with pytest.raises(ValueError, match="model overloaded"):
+        await llm.agenerate(["hello"])
 
 
 def test_openai_streaming_best_of_error() -> None:

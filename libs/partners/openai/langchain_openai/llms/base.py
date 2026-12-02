@@ -580,8 +580,15 @@ class BaseOpenAI(BaseLLM):
                 response = await self.async_client.create(prompt=_prompts, **params)
                 if not isinstance(response, dict):
                     response = response.model_dump()
+
+                # An error response has no choices, so surface the error itself.
+                if response.get("error"):
+                    raise ValueError(response.get("error"))
+
                 choices.extend(response["choices"])
                 _update_token_usage(_keys, response, token_usage)
+                if not system_fingerprint:
+                    system_fingerprint = response.get("system_fingerprint")
         return self.create_llm_result(
             choices, prompts, params, token_usage, system_fingerprint=system_fingerprint
         )
